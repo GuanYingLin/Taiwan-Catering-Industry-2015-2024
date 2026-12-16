@@ -57,14 +57,13 @@ def sync_m4_fallback_to_sqlite() -> None:
             "【Fallback 失敗】查無預先清洗之 T09 或 T10 成品檔，請確認 py/成品/ 目錄完整性。"
         )
 
-    conn = sqlite3.connect(DB_PATH)
-    pd.read_csv(t09_clean).to_sql(
-        "T09_m4_chart_catering_closings_monthly_clean", conn, if_exists="replace", index=False
-    )
-    pd.read_csv(t10_clean, low_memory=False).to_sql(
-        "T10_m4_active_registry_snapshot_clean", conn, if_exists="replace", index=False
-    )
-    conn.close()
+    with sqlite3.connect(DB_PATH) as conn:
+        pd.read_csv(t09_clean).to_sql(
+            "T09_m4_chart_catering_closings_monthly_clean", conn, if_exists="replace", index=False
+        )
+        pd.read_csv(t10_clean, low_memory=False).to_sql(
+            "T10_m4_active_registry_snapshot_clean", conn, if_exists="replace", index=False
+        )
 
 
 def main() -> None:
