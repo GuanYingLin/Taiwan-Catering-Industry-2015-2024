@@ -36,14 +36,15 @@ TARGET_COMPANIES: List[Dict[str, str]] = [
     {"code": "1268", "name": "漢來美食", "file": "2024_1268_hilai_income_statement_raw.html", "segment": "高端精緻百匯", "task": "高客單價商務宴會轉嫁力"}
 ]
 
-# 台灣事業群營收權重 (依據各集團 2024 年度合併財務報告附註之「部門別/地區別財務資訊」境內營收佔比定錨，以剝離海外合併營收並對齊國內稅籍母體)
-TW_WEIGHTS: Dict[str, float] = {
-    "2727": 0.78,  # 王品：依財報地區別資訊扣除中國大陸事業群營收佔比
-    "2753": 0.80,  # 八方雲集：依財報地區別資訊扣除香港、美國等海外門市營收佔比
-    "7705": 1.00,  # 三商餐飲：100% 台灣本土內需市場營運
-    "2729": 0.95,  # 瓦城：扣除少數海外事業營收佔比
-    "1259": 0.95,  # 安心餐飲：扣除澳洲與中國大陸等海外轉投資營收佔比
-    "1268": 0.98   # 漢來美食：以台灣本土營運據點為主
+# 台灣營收（單位：新台幣千元），取自各公司民國 113 年度財報，2024 與 2023 年都是公司揭露的實際金額。
+# 頁碼是 PDF 的頁次；合併財報可在公開資訊觀測站查「電子書 → 財務報告書」。
+TW_REVENUE_THOUSAND: Dict[str, Dict[int, int]] = {
+    "2727": {2024: 17_999_049, 2023: 17_280_899},  # 王品：合併財報「地區別資訊」第 78 頁（另有大陸）
+    "2753": {2024: 6_069_522, 2023: 5_680_529},    # 八方雲集：合併財報「地區別資訊」第 79 頁（另有香港、美國）
+    "7705": {2024: 6_309_982, 2023: 5_757_990},    # 三商餐飲：年報「主要商品銷售地區」內銷，第 78 頁
+    "2729": {2024: 6_075_752, 2023: 5_716_473},    # 瓦城：合併財報「地區別資訊」第 63 頁（2024 年中國為 0）
+    "1259": {2024: 6_020_056, 2023: 5_943_725},    # 安心：合併財報「地區別資訊」第 75 頁（另有中國大陸）
+    "1268": {2024: 5_929_814, 2023: 4_918_533},    # 漢來美食：合併財報「地區別資訊」第 56 頁（只有台灣）
 }
 
 def parse_mops_income_statement(html_path: Path) -> Dict[int, Dict[str, float]]:
@@ -102,17 +103,18 @@ for comp in TARGET_COMPANIES:
         raise FileNotFoundError(f"前置門禁中斷：查無企業財報實體檔案：{html_file}")
 
     financial_data = parse_mops_income_statement(html_file)
-    weight = TW_WEIGHTS.get(comp["code"], 1.0)
 
     for year in [2023, 2024]:
         metrics = financial_data[year]
+        # 台灣占比 = 台灣營收 ÷ 合併營收（逐年計算）。成本與利潤沒有揭露地區別，只能用同一占比估算
+        weight = TW_REVENUE_THOUSAND[comp["code"]][year] / 1000.0 / metrics["rev"]
         records.append({
             "year": year,
             "company_code": comp["code"],
             "company_name": comp["name"],
             "market_segment": comp["segment"],
             "research_task": comp["task"],
-            "tw_revenue_weight": weight,
+            "tw_revenue_weight": round(weight, 4),
             "revenue_mil": round(metrics["rev"] * weight, 2),
             "cogs_mil": round(metrics["cogs"] * weight, 2),
             "gross_profit_mil": round(metrics["gross"] * weight, 2),

@@ -159,7 +159,7 @@ def test_readme_min_wage_increase_over_ten_years(conn):
 def test_readme_listed_group_concentration(conn):
     pct = one(conn, "SELECT Value_Pct FROM T08_v2_chart_capital_monopoly_clean "
                     "WHERE Metric = '營收佔比' AND Category = '上市六大集團'")
-    assert pct == 6.17
+    assert pct == 6.29
     assert one(conn, "SELECT COUNT(DISTINCT company_code) FROM T08_m6_chart_listed_groups_financials_clean") == 6
 
 
@@ -256,6 +256,14 @@ def test_q07_ranking_has_six_groups_with_no_ties_in_rank_order(conn):
     assert margins == sorted(margins, reverse=True)
     names = [r[1] for r in rows]
     assert names[0] == "八方雲集" and names[-1] == "安心餐飲"
+
+
+def test_q07_taiwan_revenue_is_not_weighted_twice(conn):
+    """revenue_mil 匯入時已乘過台灣占比；六家合計要等於 README 的 484.0 億元。"""
+    cols, rows = rq.run_query(conn, sql_file("07"))
+    revenue = {r[1]: r[cols.index("tw_revenue_mil")] for r in rows}
+    assert revenue["王品"] == 17999
+    assert sum(revenue.values()) / 100 == pytest.approx(484.04, abs=0.05)
 
 
 def test_q08_top_obstacle_is_ingredients_in_most_years(conn):
