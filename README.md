@@ -4,8 +4,6 @@
 
 **工具**：Python（pandas）、SQLite（SQL 查詢）、pytest、Tableau｜**授權**：MIT
 
-→ [**Tableau 線上互動圖表**](https://public.tableau.com/app/profile/guanying.lin/viz/V320152024_17925689929200/sheet34)
-
 ---
 
 ## 結論先講
