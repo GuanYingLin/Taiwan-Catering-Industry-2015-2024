@@ -1,20 +1,16 @@
 """
-資料工程模組一：宏觀名目營收與物價平減 ETL 管線 (T01_T02_T03_m1_etl_revenue_and_cpi.py)
+資料工程模組一：餐飲業營業額與物價 ETL 管線 (T01_T02_T03_m1_etl_revenue_and_cpi.py)
 
-【專題假說定位與架構演進說明 (Schema Evolution & Backward Compatibility)】
-1. 假說定位：
-   驗證「總體繁榮的貨幣幻覺」：透過經濟部餐飲業名目營業額指數 (T02) 與行政院主計總處
-   消費者物價基本分類指數 (T03 - dataset/6019) 進行平減除算 (T01)。
-   直接提取「17.外食費」作為終端定價平減分母，消除生鮮蔬果氣候雜訊，
-   實證十年間餐飲大盤名目營收成長近 9 成來自菜單調價，實質物理消費量已於 2024 年轉入實質衰退 (-2.66%)。
+【指數定義（2026-12-26 更正）】
+經濟部「營業額指數」的公式是：原指數（當月營業額 ÷ 基期平均月營業額）÷ 各業物價指數，
+所以它本身已經扣除物價，是實質指數。
+出處：https://www.moea.gov.tw/Mns/dos/content/Content.aspx?menu_id=6832
+舊版把它當成名目指數又除一次外食費指數，等於扣了兩次物價，相關欄位與結論已移除。
 
-2. 欄位命名（2026-12 收斂）：
-   舊版曾輸出語意不符的別名欄位（cpi_food_related 實為外食費指數、cpi_core_index 實為食物類指數、
-   real_revenue_index_calc / food_real_revenue_index_calc 與標準欄位重複），已全部移除。
-   現在每個欄位名稱即其內容：
-   - T03：cpi_total（總指數）、cpi_dining_out（17.外食費，主要平減指標）、cpi_food（一.食物類，對照）
-   - T01：dining_out_real_revenue_index_calc（主要：名目 ÷ 外食費）、
-          total_real_revenue_index_calc（對照：名目 ÷ 總指數）
+【輸出欄位】
+- T03：cpi_total（總指數）、cpi_dining_out（17.外食費）、cpi_food（一.食物類）
+- T01：catering_revenue_index（官方指數，已扣除物價）、
+       nominal_revenue_index_est（推估的帳面金額指數 = 官方指數 × 外食費指數 ÷ 100）
    ⚠️ 下游 Tableau 工作表若引用舊欄位名稱，需改接上列新名稱後重新發布。
 """
 
@@ -37,7 +33,7 @@ FINISHED_DIR = SCRIPT_DIR / "成品"
 DB_PATH = SCRIPT_DIR / "catering_analysis.sqlite"
 FINISHED_DIR.mkdir(parents=True, exist_ok=True)
 
-# 2. 經濟部名目營收指數解析與 ISO 8601 時序標準化 (T02 Extraction & Normalization)
+# 2. 經濟部營業額指數解析與 ISO 8601 時序標準化 (T02 Extraction & Normalization)
 rev_file = DATA_DIR / "T02_m1_catering_revenue_monthly_raw.csv"
 try:
     df_rev_raw = pd.read_csv(rev_file, encoding="utf-8")
@@ -102,20 +98,15 @@ df_t03 = (
     .reset_index(drop=True)
 )
 
-# 4. 宏觀名目與實質營收物價平減除算 (T01 Deflation)
+# 4. 推估帳面金額指數 (T01)
+# 官方營業額指數已扣除物價；乘回外食費指數，推估顧客實際付出的金額走勢
 df_t01 = pd.merge(
     df_t02[["year_month", "catering_revenue_index"]],
     df_t03[["year_month", "cpi_total", "cpi_dining_out", "cpi_food"]],
     on="year_month"
 )
-
-# [標準平減公式] 實質餐飲消費量 = (名目營業額指數 ÷ 外食費指數) × 100
-df_t01["dining_out_real_revenue_index_calc"] = round(
-    (df_t01["catering_revenue_index"] / df_t01["cpi_dining_out"]) * 100, 2
-)
-# [對照平減公式] 總體購買力營收 = (名目營業額指數 ÷ 總指數) × 100
-df_t01["total_real_revenue_index_calc"] = round(
-    (df_t01["catering_revenue_index"] / df_t01["cpi_total"]) * 100, 2
+df_t01["nominal_revenue_index_est"] = round(
+    df_t01["catering_revenue_index"] * df_t01["cpi_dining_out"] / 100, 2
 )
 
 # 5. 標準化產出與雙軌持久化落地 (Clean CSV & SQLite)

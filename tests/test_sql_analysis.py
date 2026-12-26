@@ -64,10 +64,9 @@ def test_survey_years_2016_and_2021_are_marked_missing_not_zero(conn):
 
 
 # ---------------------------------------------------------------- 欄位之間的算式一致
-def test_real_revenue_equals_nominal_over_cpi(conn):
+def test_nominal_estimate_is_official_index_times_dining_out_cpi(conn):
     bad = conn.execute("""SELECT COUNT(*) FROM T01_m1_chart_real_vs_nominal_revenue_clean
-        WHERE ABS(dining_out_real_revenue_index_calc - catering_revenue_index / cpi_dining_out * 100) > 0.02
-           OR ABS(total_real_revenue_index_calc - catering_revenue_index / cpi_total * 100) > 0.02""").fetchone()[0]
+        WHERE ABS(nominal_revenue_index_est - catering_revenue_index * cpi_dining_out / 100) > 0.02""").fetchone()[0]
     assert bad == 0
 
 
@@ -79,7 +78,7 @@ def test_cpi_columns_are_named_after_what_they_contain(conn):
         "year_month", "cpi_total", "cpi_dining_out", "cpi_food", "data_status"]
     assert columns("T01_m1_chart_real_vs_nominal_revenue_clean") == [
         "year_month", "catering_revenue_index", "cpi_total", "cpi_dining_out", "cpi_food",
-        "dining_out_real_revenue_index_calc", "total_real_revenue_index_calc"]
+        "nominal_revenue_index_est"]
 
 
 def test_cpi_series_are_rebased_to_2021_equals_100(conn):
@@ -172,30 +171,29 @@ def test_all_eight_queries_exist_and_return_rows(conn):
         assert cols and rows, f.name
 
 
-def test_q01_2024_is_price_up_volume_down(conn):
+def test_q01_2024_is_flat_after_prices(conn):
     cols, rows = rq.run_query(conn, sql_file("01"))
     by_year = {r[0]: dict(zip(cols, r)) for r in rows}
-    assert by_year[2015]["nominal_yoy_pct"] is None            # 第一年沒有前一年可比
-    assert by_year[2024]["nominal_yoy_pct"] == pytest.approx(0.41, abs=0.02)
-    assert by_year[2024]["real_yoy_pct"] == pytest.approx(-2.66, abs=0.02)
-    assert by_year[2024]["flag"] == "價漲量縮"
-    assert by_year[2023]["flag"] == ""
-    assert by_year[2023]["real_yoy_pct"] > 0                    # 2023 年實質也成長
+    assert by_year[2015]["real_yoy_pct"] is None               # 第一年沒有前一年可比
+    assert by_year[2024]["real_yoy_pct"] == pytest.approx(0.41, abs=0.02)
+    assert by_year[2024]["flag"] == ""
 
 
-def test_q02_ten_year_growth_and_price_share(conn):
+def test_q01_nominal_estimate_matches_official_amount_growth(conn):
+    """外部核對：經濟部公布的餐飲業營業額（金額）年增率 2022 年 19.1%、2024 年 3.6%。"""
+    cols, rows = rq.run_query(conn, sql_file("01"))
+    by_year = {r[0]: dict(zip(cols, r)) for r in rows}
+    assert by_year[2022]["nominal_est_yoy_pct"] == pytest.approx(19.1, abs=0.2)
+    assert by_year[2024]["nominal_est_yoy_pct"] == pytest.approx(3.6, abs=0.2)
+
+
+def test_q02_growth_by_start_year(conn):
     cols, rows = rq.run_query(conn, sql_file("02"))
     r = {row[0]: dict(zip(cols, row)) for row in rows}
-    assert list(r) == ["外食費（主要）", "食物類（對照）", "總指數（對照）"]
-    main = r["外食費（主要）"]
-    assert main["nominal_growth_pct"] == pytest.approx(27.76, abs=0.02)
-    assert main["cpi_growth_pct"] == pytest.approx(24.22, abs=0.02)
-    assert main["real_growth_pct"] == pytest.approx(2.85, abs=0.05)
-    assert main["price_share_of_growth_pct"] == pytest.approx(89.7, abs=0.2)   # README：近 9 成來自菜單調價
-    # 換指標只改變強度、不改變方向：價格貢獻 總指數 < 外食費 < 食物類
-    assert (r["總指數（對照）"]["price_share_of_growth_pct"] < main["price_share_of_growth_pct"]
-            < r["食物類（對照）"]["price_share_of_growth_pct"])
-    assert all(v["nominal_growth_pct"] == main["nominal_growth_pct"] for v in r.values())
+    assert list(r) == [2015, 2016, 2017, 2018, 2019]
+    for year, real in ((2015, 27.76), (2016, 19.25), (2017, 18.16), (2018, 15.44), (2019, 13.76)):
+        assert r[year]["real_growth_pct"] == pytest.approx(real, abs=0.05)
+    assert r[2015]["cpi_growth_pct"] == pytest.approx(24.22, abs=0.02)
 
 
 def test_q03_correlation_signs_and_range(conn):
